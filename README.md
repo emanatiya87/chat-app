@@ -1,18 +1,33 @@
-# React + Vite
+# 🚀 Realtime Firebase Chat App
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A modern, fully responsive chat application built with **React**, **Vite**, and **Firebase**. Features secure Google authentication, instant real-time messaging via Firestore, live presence tracking, and a clean mobile-first UI.
 
-Currently, two official plugins are available:
+## ✨ Features
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- 🔐 **Google Authentication** – Secure & seamless login via Firebase Auth
+- 💬 **Real-time Messaging** – Instant sync using Firestore `onSnapshot`
+- 🟢 **Live Presence** – Accurate online/offline status with visibility & heartbeat tracking
+- 📱 **Responsive UI** – Optimized for mobile, tablet, and desktop
+- ⚡ **Vite Powered** – Lightning-fast dev server & optimized production builds
+- 🔒 **Smart Conversation Routing** – Deterministic chat IDs prevent duplicate conversations
+- 🎨 **Modern Design** – Clean, accessible interface with message bubbles, avatars, and status indicators
 
-## React Compiler
+## 🛠️ Tech Stack
 
-The React Compiler is enabled on this template. See [this documentation](https://react.dev/learn/react-compiler) for more information.
+- **Frontend:** React 18, Vite
+- **Backend/Database:** Firebase (Authentication, Firestore)
+- **Styling:** Custom CSS (Responsive, Mobile-First)
+- **Deployment:** Netlify (CI/CD ready)
 
-Note: This will impact Vite dev & build performances.
+## 📦Project Structure
 
-## Expanding the ESLint configuration
+src/
+├── firebase.js # Firebase initialization & exports
+├── App.jsx # Main layout, auth state & presence logic
+├── UserList.jsx # Real-time user list component
+├── ChatWindow.jsx # Messaging UI & real-time listener
+└── index.css # Global styles & responsive design
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## Live Demo
+
+https://chat-app-with-google.netlify.app/
