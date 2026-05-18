@@ -1,55 +1,90 @@
-import { useState, useEffect, useRef } from 'react';
-import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, doc } from 'firebase/firestore';
-import { db } from './firebase';
+import { useState, useEffect, useRef } from "react";
+import {
+  collection,
+  query,
+  orderBy,
+  onSnapshot,
+  addDoc,
+  serverTimestamp,
+} from "firebase/firestore";
+import { db } from "./firebase";
 
-export default function ChatWindow({ currentUser, targetUser }) {
+export default function ChatWindow({ currentUser, targetUser, onBack }) {
   const [messages, setMessages] = useState([]);
-  const [text, setText] = useState('');
+  const [text, setText] = useState("");
   const endRef = useRef(null);
 
-  // Deterministic conversation ID
-  const convId = [currentUser.uid, targetUser.id].sort().join('_');
-  const messagesRef = collection(db, 'conversations', convId, 'messages');
+  const convId = [currentUser.uid, targetUser.id].sort().join("_");
+  const messagesRef = collection(db, "conversations", convId, "messages");
 
   useEffect(() => {
-    const q = query(messagesRef, orderBy('timestamp', 'asc'));
+    const q = query(messagesRef, orderBy("timestamp", "asc"));
     const unsub = onSnapshot(q, (snapshot) => {
-      setMessages(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
+      setMessages(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
     });
     return unsub;
   }, [convId]);
 
-  useEffect(() => endRef.current?.scrollIntoView({ behavior: 'smooth' }), [messages]);
+  useEffect(
+    () => endRef.current?.scrollIntoView({ behavior: "smooth" }),
+    [messages],
+  );
 
   const send = async () => {
     if (!text.trim()) return;
     await addDoc(messagesRef, {
       senderId: currentUser.uid,
       text: text.trim(),
-      timestamp: serverTimestamp()
+      timestamp: serverTimestamp(),
     });
-    setText('');
+    setText("");
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <div style={{ padding: '15px', borderBottom: '1px solid #eee', background: '#fff' }}>
-        <h3 style={{ margin: 0 }}>{targetUser.name}</h3>
-        <small style={{ color: targetUser.status === 'online' ? 'green' : 'gray' }}>
-          {targetUser.status === 'online' ? '🟢 Online' : '⚪ Offline'}
-        </small>
+    <>
+      <div className="chat-header">
+        <button className="back-btn" onClick={onBack} aria-label="Back">
+          <svg
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <path d="M15 18l-6-6 6-6" />
+          </svg>
+        </button>
+        <img
+          src={targetUser.photoURL}
+          alt={targetUser.name}
+          className="avatar"
+        />
+        <div className="header-info">
+          <h3>{targetUser.name}</h3>
+          <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+            <span
+              className={`dot ${targetUser.status === "online" ? "online" : "offline"}`}
+            ></span>
+            {targetUser.status === "online" ? "Online" : "Offline"}
+          </span>
+        </div>
       </div>
 
-      <div style={{ flex: 1, overflowY: 'auto', padding: '15px' }}>
-        {messages.map(m => {
+      <div className="messages-container">
+        {messages.map((m) => {
           const isMe = m.senderId === currentUser.uid;
+          const time = m.timestamp
+            ? new Date(m.timestamp.toDate()).toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+              })
+            : "";
           return (
-            <div key={m.id} style={{ textAlign: isMe ? 'right' : 'left', marginBottom: '10px' }}>
-              <div style={{
-                display: 'inline-block', padding: '8px 12px', borderRadius: '15px',
-                background: isMe ? '#0084ff' : '#e9ecef', color: isMe ? '#fff' : '#000'
-              }}>
-                {m.text}
+            <div key={m.id} className={`message ${isMe ? "me" : "them"}`}>
+              <div>
+                <div className="bubble">{m.text}</div>
+                <div className="timestamp">{time}</div>
               </div>
             </div>
           );
@@ -57,18 +92,27 @@ export default function ChatWindow({ currentUser, targetUser }) {
         <div ref={endRef} />
       </div>
 
-      <div style={{ padding: '10px', borderTop: '1px solid #eee', display: 'flex', gap: '10px' }}>
+      <div className="chat-input">
         <input
           value={text}
-          onChange={e => setText(e.target.value)}
-          onKeyDown={e => e.key === 'Enter' && send()}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && send()}
           placeholder="Type a message..."
-          style={{ flex: 1, padding: '10px', borderRadius: '20px', border: '1px solid #ccc' }}
         />
-        <button onClick={send} style={{ padding: '10px 20px', borderRadius: '20px', background: '#0084ff', color: '#fff', border: 'none' }}>
-          Send
+        <button className="send-btn" onClick={send} disabled={!text.trim()}>
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <line x1="22" y1="2" x2="11" y2="13" />
+            <polygon points="22 2 15 22 11 13 2 9 22 2" />
+          </svg>
         </button>
       </div>
-    </div>
+    </>
   );
 }
