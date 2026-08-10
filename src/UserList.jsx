@@ -36,7 +36,7 @@ export default function UserList({ currentUserId, onSelect }) {
                 <span
                   className={`dot ${u.status === "online" ? "online" : "offline"}`}
                 ></span>
-               s: {u.status === "online" ? "Online" : "Offline"}
+                {u.status === "online" ? "Online" : "Offline"}
               </span>
             </div>
           </div>
