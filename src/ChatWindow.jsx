@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import {
   collection,
   query,
@@ -12,84 +12,98 @@ import { db } from "./firebase";
 export default function ChatWindow({ currentUser, targetUser, onBack }) {
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState("");
+  const [sending, setSending] = useState(false); // لمنع الضغط المتكرر
   const endRef = useRef(null);
 
-  const convId = [currentUser.uid, targetUser.id].sort().join("_");
-  const messagesRef = collection(db, "conversations", convId, "messages");
-
-  useEffect(() => {
-  // تأكد إن الـ targetUser موجود قبل ما تبني الـ query
-  if (!targetUser?.id) return;
-
-  const convId = [currentUser.uid, targetUser.id].sort().join('_');
-  const messagesRef = collection(db, 'conversations', convId, 'messages');
-  const q = query(messagesRef, orderBy('timestamp', 'asc'));
-
-  const unsub = onSnapshot(
-    q,
-    // ✅ onNext: نجاح
-    (snapshot) => {
-      setMessages(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
-    },
-    // ✅ onError: يمسك الخطأ الحقيقي من فايربيس ويمنع الكراش
-    (error) => {
-      console.warn("🔍 Firestore Query Issue:", error.code, error.message);
-      
-      // 🛡️ Fallback آمن: لو الـ Index مش جاهز، نجيب الداتا بدون ترتيب ونرتبها محلياً
-      const qFallback = query(messagesRef);
-      onSnapshot(qFallback, (snap) => {
-        const localMsgs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        setMessages(
-          localMsgs.sort((a, b) => (a.timestamp?.toMillis() || 0) - (b.timestamp?.toMillis() || 0))
-        );
-      });
+  // 🔑 1. حساب آمن للـ convId و messagesRef باستخدام useMemo
+  // ده بيضمن إنهم بيتحسبوا مرة واحدة، وبشروط، ومتاحين لـ send و onSnapshot بنفس القيمة
+  const { convId, messagesRef } = useMemo(() => {
+    if (!currentUser?.uid || !targetUser?.id) {
+      return { convId: null, messagesRef: null };
     }
-  );
+    const id = [currentUser.uid, targetUser.id].sort().join("_");
+    return {
+      convId: id,
+      messagesRef: collection(db, "conversations", id, "messages"),
+    };
+  }, [currentUser?.uid, targetUser?.id]);
 
-  return unsub;
-}, [currentUser.uid, targetUser?.id]); //Dependencies واضحة وآمنة
+  // 📥 2. Listener للرسائل (مع حماية من الـ null)
+  useEffect(() => {
+    if (!messagesRef) return; // لو مفيش محادثة، اوقف
 
-  useEffect(
-    () => endRef.current?.scrollIntoView({ behavior: "smooth" }),
-    [messages],
-  );
+    const q = query(messagesRef, orderBy("timestamp", "asc"));
+    const unsub = onSnapshot(
+      q,
+      (snapshot) => {
+        setMessages(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+      },
+      (error) => {
+        console.warn("⚠️ Listener Error:", error.code, error.message);
+        // Fallback: لو الـ Index ناقص، نجيب الداتا ونرتبها محلياً
+        if (error.code === "failed-precondition") {
+          const qFallback = query(messagesRef);
+          onSnapshot(qFallback, (snap) => {
+            const localMsgs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            setMessages(
+              localMsgs.sort(
+                (a, b) => (a.timestamp?.toMillis() || 0) - (b.timestamp?.toMillis() || 0)
+              )
+            );
+          });
+        }
+      }
+    );
+    return unsub;
+  }, [messagesRef]); // الاعتماد على messagesRef يضمن إعادة التشغيل لو تغيرت
 
+  // 📜 Auto-scroll
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
+
+  // 📤 3. دالة الإرسال (مع Error Handling و Validation)
   const send = async () => {
-    if (!text.trim()) return;
-    await addDoc(messagesRef, {
-      senderId: currentUser.uid,
-      text: text.trim(),
-      timestamp: serverTimestamp(),
-    });
-    setText("");
+    if (!text.trim() || !messagesRef || sending) return;
+    
+    setSending(true);
+    try {
+      await addDoc(messagesRef, {
+        senderId: currentUser.uid,
+        text: text.trim(),
+        timestamp: serverTimestamp(),
+      });
+      setText("");
+    } catch (err) {
+      console.error("❌ Failed to send:", err);
+      alert("فشل الإرسال: تأكد من اتصال الإنترنت أو صلاحيات Firestore");
+    } finally {
+      setSending(false);
+    }
   };
+
+  // 🛡️ حماية: لو مفيش محادثة، اعرض رسالة انتظار
+  if (!messagesRef) {
+    return (
+      <div className="empty-state" style={{display:'flex',alignItems:'center',justifyContent:'center',height:'100%'}}>
+        <p>جاري تحضير المحادثة...</p>
+      </div>
+    );
+  }
 
   return (
     <>
       <div className="chat-header">
         <button className="back-btn" onClick={onBack} aria-label="Back">
-          <svg
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-          >
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M15 18l-6-6 6-6" />
           </svg>
         </button>
-        <img
-          src={targetUser.photoURL}
-          alt={targetUser.name}
-          className="avatar"
-        />
+        <img src={targetUser.photoURL} alt={targetUser.name} className="avatar" />
         <div className="header-info">
           <h3>{targetUser.name}</h3>
           <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-            <span
-              className={`dot ${targetUser.status === "online" ? "online" : "offline"}`}
-            ></span>
+            <span className={`dot ${targetUser.status === "online" ? "online" : "offline"}`}></span>
             {targetUser.status === "online" ? "Online" : "Offline"}
           </span>
         </div>
@@ -122,21 +136,21 @@ export default function ChatWindow({ currentUser, targetUser, onBack }) {
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && send()}
           placeholder="Type a message..."
+          disabled={sending}
         />
-        <button className="send-btn" onClick={send} disabled={!text.trim()}>
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-          >
-            <line x1="22" y1="2" x2="11" y2="13" />
-            <polygon points="22 2 15 22 11 13 2 9 22 2" />
-          </svg>
+        <button className="send-btn" onClick={send} disabled={!text.trim() || sending}>
+          {sending ? (
+            <span style={{display:'inline-block',width:20,height:20,border:'2px solid #fff',borderTopColor:'transparent',borderRadius:'50%',animation:'spin 1s linear infinite'}}></span>
+          ) : (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <line x1="22" y1="2" x2="11" y2="13" />
+              <polygon points="22 2 15 22 11 13 2 9 22 2" />
+            </svg>
+          )}
         </button>
       </div>
+      
+      <style>{`@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}</style>
     </>
   );
 }
