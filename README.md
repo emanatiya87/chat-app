@@ -30,4 +30,4 @@ src/
 
 ## Live Demo
 
-https://chat-app-with-google.netlify.app/
+https://chat-app-iota-lake-57.vercel.app/
